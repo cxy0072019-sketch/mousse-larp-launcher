@@ -1,0 +1,737 @@
+diff --git a/crates/larp-hle/src/settings.rs b/crates/larp-hle/src/settings.rs
+index cbf21e7..ab8e7a2 100644
+--- a/crates/larp-hle/src/settings.rs
++++ b/crates/larp-hle/src/settings.rs
+@@ -337,6 +337,8 @@ fn display_choice(target: Target, text: &str) -> String {
+         "1 level down" => Some("menu.choice.1_level_down"),
+         "2 levels down" => Some("menu.choice.2_levels_down"),
+         "auto" => Some("menu.choice.auto"),
++        "centered" => Some("menu.choice.hud_centered"),
++        "screen edges" => Some("menu.choice.hud_screen_edges"),
+         _ => None,
+     };
+     key.map_or_else(|| text.to_owned(), |k| larp_core::i18n::text(k).to_owned())
+@@ -435,7 +437,15 @@ pub fn load(path: PathBuf) {
+     let text = match std::fs::read_to_string(&path) {
+         Ok(text) => text,
+         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+-            let text = file::default_text();
++            let mut text = file::default_text();
++            // A launcher's initial preference belongs in the file, where F10 can change it.
++            if let Ok(rate) = std::env::var("LARP_INITIAL_FRAME_RATE")
++                && matches!(rate.as_str(), "30" | "40" | "60")
++            {
++                let mut initial = file::File::parse(&text);
++                initial.set("frame_rate", &rate, larp_game::settings::Page::Picture);
++                text = initial.text();
++            }
+             match save(&path, &text) {
+                 Ok(()) => println!(
+                     "settings       {} written with its defaults",
+diff --git a/crates/larp-hle/src/settings/menu.rs b/crates/larp-hle/src/settings/menu.rs
+index 7db0fe4..fa86de6 100644
+--- a/crates/larp-hle/src/settings/menu.rs
++++ b/crates/larp-hle/src/settings/menu.rs
+@@ -7,6 +7,7 @@
+ 
+ use std::time::{Duration, Instant};
+ 
++use larp_core::i18n;
+ use larp_game::settings::{Page, Target, When};
+ use larp_gpu::overlay::{self, Band, Panel, Row, Span, Tone};
+ 
+@@ -293,18 +294,17 @@ pub fn input_with_keys(held: u32, anything: bool, raw_vks: &[u8]) -> bool {
+             s.menu.held = held;
+             let meta = mouse::CONTROLS[rb.control_idx];
+             if vk == 0x1B {
+-                s.menu.note = Some("Rebind cancelled.".to_owned());
++                s.menu.note = Some(i18n::text("controls.note.cancelled").to_owned());
+             } else if vk == 0x2E {
+                 match mouse::clear_control(meta.key) {
+                     Ok(path) => {
+-                        s.menu.note = Some(format!(
+-                            "Cleared {} (saved to {}).",
+-                            meta.label,
+-                            path.file_name().unwrap_or_default().to_string_lossy()
+-                        ));
++                        s.menu.note = Some(i18n::format("controls.note.cleared", &[
++                            &control_bind_label(meta),
++                            &path.file_name().unwrap_or_default().to_string_lossy(),
++                        ]));
+                     }
+                     Err(e) => {
+-                        s.menu.note = Some(format!("Cleared {} (save failed: {e}).", meta.label));
++                        s.menu.note = Some(i18n::format("controls.note.clear_failed", &[&control_bind_label(meta), &e]));
+                     }
+                 }
+             } else {
+@@ -316,17 +316,13 @@ pub fn input_with_keys(held: u32, anything: bool, raw_vks: &[u8]) -> bool {
+                             name,
+                             path.display()
+                         );
+-                        s.menu.note = Some(format!(
+-                            "Bound {} -> {name} (saved to {}).",
+-                            meta.label,
+-                            path.file_name().unwrap_or_default().to_string_lossy()
+-                        ));
++                        s.menu.note = Some(i18n::format("controls.note.bound", &[
++                            &control_bind_label(meta), &name,
++                            &path.file_name().unwrap_or_default().to_string_lossy(),
++                        ]));
+                     }
+                     Err(e) => {
+-                        s.menu.note = Some(format!(
+-                            "Bound {} live, but could not save controls.ini ({e}).",
+-                            meta.label
+-                        ));
++                        s.menu.note = Some(i18n::format("controls.note.bind_failed", &[&control_bind_label(meta), &e]));
+                     }
+                 }
+             }
+@@ -501,25 +497,38 @@ fn control_current_edit_idx(row: ControlRow) -> usize {
+     }
+ }
+ 
++fn control_on_off(on: bool) -> &'static str {
++    i18n::text(if on { "menu.choice.on" } else { "menu.choice.off" })
++}
++
++fn control_auto_center(mode: mouse::AutoCenterMode) -> &'static str {
++    match mode {
++        mouse::AutoCenterMode::Off => control_on_off(false),
++        mouse::AutoCenterMode::Auto => i18n::text("controls.choice.center_auto"),
++        mouse::AutoCenterMode::On => control_on_off(true),
++    }
++}
++
++fn control_bind_label(meta: mouse::ControlMeta) -> &'static str {
++    i18n::lookup(&format!("controls.bind.{}.label", meta.key)).unwrap_or(meta.label)
++}
++
+ fn control_edit_choice_text(row: ControlRow, idx: usize) -> String {
+     match row {
+         ControlRow::Enabled | ControlRow::InvertY | ControlRow::WheelInvert => {
+-            if idx == 0 {
+-                "off".to_owned()
+-            } else {
+-                "on".to_owned()
+-            }
++            control_on_off(idx != 0).to_owned()
+         }
+-        ControlRow::VehicleAutoCenter => match idx {
+-            0 => "off".to_owned(),
+-            1 => "auto (1.5s)".to_owned(),
+-            _ => "on".to_owned(),
+-        },
++        ControlRow::VehicleAutoCenter => control_auto_center(match idx {
++            0 => mouse::AutoCenterMode::Off,
++            1 => mouse::AutoCenterMode::Auto,
++            _ => mouse::AutoCenterMode::On,
++        })
++        .to_owned(),
+         ControlRow::Sensitivity => format!("{:.2}", SENS_STEPS[idx.min(SENS_STEPS.len() - 1)]),
+         ControlRow::ResetDefaults => match idx {
+-            1 => "Standard (GTA)".to_owned(),
+-            2 => "Standard FPS".to_owned(),
+-            _ => "cancel".to_owned(),
++            1 => i18n::text("controls.choice.gta").to_owned(),
++            2 => i18n::text("controls.choice.fps").to_owned(),
++            _ => i18n::text("controls.choice.cancel").to_owned(),
+         },
+         ControlRow::Bind(_) => String::new(),
+     }
+@@ -530,40 +539,37 @@ fn apply_control_edit(s: &mut State, row: ControlRow, idx: usize) {
+         ControlRow::Enabled => {
+             let on = idx != 0;
+             mouse::set_live_enabled(on).map(|p| {
+-                format!(
+-                    "Mouse & keyboard -> {} ({})",
+-                    if on { "on" } else { "off" },
+-                    p.file_name().unwrap_or_default().to_string_lossy()
+-                )
++                i18n::format("controls.note.changed", &[
++                    &i18n::text("controls.enabled.label"), &control_on_off(on),
++                    &p.file_name().unwrap_or_default().to_string_lossy(),
++                ])
+             })
+         }
+         ControlRow::Sensitivity => {
+             let sens = SENS_STEPS[idx.min(SENS_STEPS.len() - 1)];
+             mouse::set_sensitivity(sens).map(|p| {
+-                format!(
+-                    "Mouse sensitivity -> {sens:.2} ({})",
+-                    p.file_name().unwrap_or_default().to_string_lossy()
+-                )
++                i18n::format("controls.note.changed", &[
++                    &i18n::text("controls.sensitivity.label"), &format_args!("{sens:.2}"),
++                    &p.file_name().unwrap_or_default().to_string_lossy(),
++                ])
+             })
+         }
+         ControlRow::InvertY => {
+             let on = idx != 0;
+             mouse::set_invert_y(on).map(|p| {
+-                format!(
+-                    "Invert mouse Y -> {} ({})",
+-                    if on { "on" } else { "off" },
+-                    p.file_name().unwrap_or_default().to_string_lossy()
+-                )
++                i18n::format("controls.note.changed", &[
++                    &i18n::text("controls.invert_y.label"), &control_on_off(on),
++                    &p.file_name().unwrap_or_default().to_string_lossy(),
++                ])
+             })
+         }
+         ControlRow::WheelInvert => {
+             let on = idx != 0;
+             mouse::set_wheel_invert(on).map(|p| {
+-                format!(
+-                    "Invert wheel scroll -> {} ({})",
+-                    if on { "on" } else { "off" },
+-                    p.file_name().unwrap_or_default().to_string_lossy()
+-                )
++                i18n::format("controls.note.changed", &[
++                    &i18n::text("controls.wheel.label"), &control_on_off(on),
++                    &p.file_name().unwrap_or_default().to_string_lossy(),
++                ])
+             })
+         }
+         ControlRow::VehicleAutoCenter => {
+@@ -573,25 +579,18 @@ fn apply_control_edit(s: &mut State, row: ControlRow, idx: usize) {
+                 _ => mouse::AutoCenterMode::On,
+             };
+             mouse::set_vehicle_auto_center_mode(mode).map(|p| {
+-                format!(
+-                    "Vehicle auto-center -> {} ({})",
+-                    mode.as_str(),
+-                    p.file_name().unwrap_or_default().to_string_lossy()
+-                )
++                i18n::format("controls.note.changed", &[
++                    &i18n::text("controls.center.label"), &control_auto_center(mode),
++                    &p.file_name().unwrap_or_default().to_string_lossy(),
++                ])
+             })
+         }
+         ControlRow::ResetDefaults => match idx {
+             1 => mouse::reset_defaults().map(|p| {
+-                format!(
+-                    "Reset all controls to GTA Standard PC defaults ({}).",
+-                    p.file_name().unwrap_or_default().to_string_lossy()
+-                )
++                i18n::format("controls.note.reset_gta", &[&p.file_name().unwrap_or_default().to_string_lossy()])
+             }),
+             2 => mouse::reset_standard_fps().map(|p| {
+-                format!(
+-                    "Applied Standard FPS preset (crouch=Shift, sprint=Ctrl; {}).",
+-                    p.file_name().unwrap_or_default().to_string_lossy()
+-                )
++                i18n::format("controls.note.reset_fps", &[&p.file_name().unwrap_or_default().to_string_lossy()])
+             }),
+             _ => return,
+         },
+@@ -603,9 +602,7 @@ fn apply_control_edit(s: &mut State, row: ControlRow, idx: usize) {
+             s.menu.note = Some(msg);
+         }
+         Err(e) => {
+-            s.menu.note = Some(format!(
+-                "Applied live, but failed to save controls.ini ({e})."
+-            ));
++            s.menu.note = Some(i18n::format("controls.note.save_failed", &[&e]));
+         }
+     }
+ }
+@@ -643,7 +640,7 @@ fn act_on_controls(s: &mut State, act: u32) {
+         match cur {
+             ControlRow::Enabled if mouse::controls_mode() == mouse::ControlsMode::Pad => {
+                 s.menu.note = Some(
+-                    "Fixed by LARP_CONTROLS=pad in the environment: not changed here.".to_owned(),
++                    i18n::text("controls.note.pad_only").to_owned(),
+                 );
+             }
+             ControlRow::Bind(control_idx) => {
+@@ -653,7 +650,7 @@ fn act_on_controls(s: &mut State, act: u32) {
+                     wait_release: true,
+                 });
+                 s.menu.note = Some(
+-                    "Press any keyboard key or Mouse3/4/5 (Esc cancels, Del clears).".to_owned(),
++                    i18n::text("controls.note.press_key").to_owned(),
+                 );
+             }
+             _ => {
+@@ -802,7 +799,7 @@ fn title_row(page: usize) -> Row {
+     let mut title = vec![span(1, larp_core::i18n::text("menu.title"), Tone::Heading)];
+     let page_names = [
+         larp_core::i18n::text("menu.page.picture"),
+-        larp_core::i18n::lookup("menu.page.controls").unwrap_or("Controls"),
++        i18n::text("look.tab.controls"),
+         larp_core::i18n::text("menu.page.untested"),
+     ];
+     let tabs_width: u16 = page_names
+@@ -825,59 +822,64 @@ fn title_row(page: usize) -> Row {
+ }
+ 
+ fn control_row_info(item: ControlRow) -> (&'static str, String, &'static str, &'static str) {
+-    let on_off = |v: bool| if v { "on".to_owned() } else { "off".to_owned() };
++    let on_off = |v: bool| control_on_off(v).to_owned();
+     match item {
+         ControlRow::Enabled => (
+-            "Mouse & keyboard",
++            i18n::text("controls.enabled.label"),
+             on_off(mouse::live_enabled()),
+             if mouse::controls_mode() == mouse::ControlsMode::Pad {
+-                "env"
++                "menu.when.env"
+             } else {
+-                "now"
++                "menu.when.now"
+             },
+-            "Enable PC mouse & keyboard input (controllers still work; LARP_CONTROLS=pad locks off).",
++            i18n::text("controls.enabled.about"),
+         ),
+         ControlRow::Sensitivity => (
+-            "Mouse sensitivity",
++            i18n::text("controls.sensitivity.label"),
+             format!("{:.2}", mouse::look_sensitivity()),
+-            "now",
+-            "Mouse look speed multiplier (works for both stick and direct camera; [ and ] adjust live).",
++            "menu.when.now",
++            i18n::text("controls.sensitivity.about"),
+         ),
+         ControlRow::InvertY => (
+-            "Invert mouse Y",
++            i18n::text("controls.invert_y.label"),
+             on_off(mouse::look_invert_y()),
+-            "now",
+-            "Invert vertical mouse camera look.",
++            "menu.when.now",
++            i18n::text("controls.invert_y.about"),
+         ),
+         ControlRow::WheelInvert => (
+-            "Invert wheel scroll",
++            i18n::text("controls.wheel.label"),
+             on_off(mouse::wheel_invert()),
+-            "now",
+-            "Reverse scroll wheel direction for weapon/radio cycling.",
++            "menu.when.now",
++            i18n::text("controls.wheel.about"),
+         ),
+         ControlRow::VehicleAutoCenter => (
+-            "Vehicle auto-center",
+-            match mouse::vehicle_auto_center_mode() {
+-                mouse::AutoCenterMode::Off => "off".to_owned(),
+-                mouse::AutoCenterMode::Auto => "auto (1.5s)".to_owned(),
+-                mouse::AutoCenterMode::On => "on".to_owned(),
+-            },
++            i18n::text("controls.center.label"),
++            control_auto_center(mouse::vehicle_auto_center_mode()).to_owned(),
+             if crate::vehicle::auto_center_hook_active() {
+-                "now"
++                "menu.when.now"
+             } else {
+-                "restart"
++                "menu.when.start"
+             },
+-            "Vehicle camera auto-center: on (stock), auto (1.5s mouse hold), or off (F8 cycles live when hooked).",
++            i18n::text("controls.center.about"),
+         ),
+         ControlRow::Bind(i) => {
+             let m = mouse::CONTROLS[i];
+-            (m.label, mouse::format_binding(m.key), "rebind", m.about)
++            (
++                control_bind_label(m),
++                match mouse::format_binding(m.key).as_str() {
++                    "(unbound)" => i18n::text("controls.binding.unbound").to_owned(),
++                    "(unknown)" => i18n::text("controls.binding.unknown").to_owned(),
++                    text => text.to_owned(),
++                },
++                "controls.when.rebind",
++                i18n::lookup(&format!("controls.bind.{}.about", m.key)).unwrap_or(m.about),
++            )
+         }
+         ControlRow::ResetDefaults => (
+-            "Reset / Preset",
+-            "choose...".to_owned(),
+-            "action",
+-            "Reset to GTA Standard PC defaults or apply Standard FPS preset (crouch=Shift, sprint=Ctrl).",
++            i18n::text("controls.reset.label"),
++            i18n::text("controls.choice.choose").to_owned(),
++            "controls.when.action",
++            i18n::text("controls.reset.about"),
+         ),
+     }
+ }
+@@ -893,7 +895,7 @@ fn show_controls(s: &State) {
+         vec![
+             span(
+                 1,
+-                "Live Mouse & Keyboard settings (saved to controls.ini).",
++                i18n::text("controls.page_about"),
+                 Tone::Dim,
+             ),
+             span(WHEN_AT + 6, format!("{}/{}", at + 1, list.len()), Tone::Dim),
+@@ -911,12 +913,14 @@ fn show_controls(s: &State) {
+         let label_tone = if selected { Tone::Heading } else { Tone::Text };
+         let mut spans = vec![span(LABEL_AT, label, label_tone)];
+         let tag_tone = match tag {
+-            "env" => Tone::Fixed,
++            "menu.when.env" => Tone::Fixed,
++            "menu.when.start" => Tone::Later,
+             _ => Tone::Now,
+         };
++        let tag = i18n::text(tag);
+         if selected && s.menu.rebind.is_some() {
+-            spans.push(span(VALUE_AT, "[ Press key... ]", Tone::Later));
+-            spans.push(span(WHEN_AT, "listening", Tone::Later));
++            spans.push(span(VALUE_AT, i18n::text("controls.press_key"), Tone::Later));
++            spans.push(span(WHEN_AT, i18n::text("controls.when.listening"), Tone::Later));
+         } else if selected && let Some(e) = s.menu.edit {
+             spans.push(span(
+                 VALUE_AT,
+@@ -950,14 +954,19 @@ fn show_controls(s: &State) {
+     }
+ 
+     let effect_text = if s.menu.rebind.is_some() {
+-        "Press any keyboard key or Mouse3/4/5 to bind. Esc cancels; Delete clears the binding.".to_owned()
++        i18n::text("controls.effect.listening").to_owned()
+     } else if let Some(ControlRow::Bind(i)) = list.get(at).copied() {
+-        format!(
+-            "Default: {}. Applies immediately and updates controls.ini (keycap prompts update on restart).",
+-            mouse::CONTROLS[i].default_text
+-        )
++        i18n::format("controls.effect.binding", &[&mouse::CONTROLS[i].default_text])
++    } else if matches!(list.get(at), Some(ControlRow::VehicleAutoCenter))
++        && !crate::vehicle::auto_center_hook_active()
++    {
++        i18n::text("controls.effect.restart").to_owned()
++    } else if matches!(list.get(at), Some(ControlRow::Enabled))
++        && mouse::controls_mode() == mouse::ControlsMode::Pad
++    {
++        i18n::text("controls.effect.locked").to_owned()
+     } else {
+-        "Applies immediately and updates controls.ini. Hotkeys while captured: [ / ] adjust sensitivity."
++        i18n::text("controls.effect.now")
+             .to_owned()
+     };
+     let mut effect = wrap(&effect_text, (COLUMNS - 2) as usize);
+@@ -982,13 +991,16 @@ fn show_controls(s: &State) {
+         .menu
+         .note
+         .clone()
+-        .unwrap_or_else(|| format!("File: {}", mouse::controls_path().display()));
+-    if status.len() > max_status {
+-        let keep = max_status.saturating_sub(3);
++        .unwrap_or_else(|| i18n::format("controls.file", &[&mouse::controls_path().display()]));
++    if i18n::display_width(&status) > max_status {
++        let mut keep = max_status.saturating_sub(3);
+         let tail: String = status
+             .chars()
+             .rev()
+-            .take(keep)
++            .map_while(|ch| {
++                keep = keep.checked_sub(i18n::char_width(ch))?;
++                Some(ch)
++            })
+             .collect::<Vec<_>>()
+             .into_iter()
+             .rev()
+@@ -998,11 +1010,11 @@ fn show_controls(s: &State) {
+     rows.push(row(Band::Plain, vec![span(1, status, Tone::Later)]));
+     rows.push(rule());
+     let hints = if s.menu.rebind.is_some() {
+-        "Press new key/Mouse3-5   Esc cancel   Delete clear"
++        i18n::text("controls.hint.listening")
+     } else if s.menu.edit.is_some() {
+-        "Left/Right choose   A/Enter set   B/Esc cancel"
++        i18n::text("controls.hint.edit")
+     } else {
+-        "Up/Down move  Left/Right tab  Enter edit/rebind  Esc close  F10 hide"
++        i18n::text("controls.hint.browse")
+     };
+     rows.push(row(Band::Plain, vec![span(1, hints, Tone::Dim)]));
+     overlay::show(Panel {
+@@ -1168,3 +1180,65 @@ fn show_classic(s: &State) {
+         rows,
+     });
+ }
++
++#[cfg(test)]
++mod f10_regressions {
++    use super::*;
++
++    #[test]
++    fn classic_menu_saves_a_lower_unlocked_frame_rate() {
++        let dir = std::env::temp_dir().join(format!("larp-f10-{}", std::process::id()));
++        std::fs::create_dir(&dir).unwrap();
++        let path = dir.join("settings.ini");
++        super::super::load(path.clone());
++        let mut guard = state();
++        let s = guard.as_mut().unwrap();
++        let options = on_page(s, TAB_PICTURE);
++        let row = options.iter().position(|&i| i != STYLE_ROW && s.opts[i].def.key == "frame_rate").unwrap();
++        let rate = options[row];
++        s.menu.cursor[TAB_PICTURE] = row;
++        s.live = true;
++        assert!(s.opts[rate].env.is_none());
++        assert_eq!(s.opts[rate].text(s.opts[rate].wanted), "60");
++
++        for expected in ["40", "30"] {
++            act_on(s, CONFIRM);
++            assert!(s.menu.edit.is_some());
++            act_on(s, LEFT);
++            act_on(s, CONFIRM);
++            assert_eq!(s.opts[rate].text(s.opts[rate].wanted), expected);
++            assert!(s.opts[rate].queued.is_some());
++            assert!(std::fs::read_to_string(&path).unwrap().contains(&format!("frame_rate = {expected}")));
++        }
++
++        drop(guard);
++        super::super::load(path.clone());
++        let guard = state();
++        let opt = &guard.as_ref().unwrap().opts[rate];
++        assert_eq!(opt.text(opt.wanted), "30");
++        drop(guard);
++        std::fs::remove_file(path).unwrap();
++        std::fs::remove_dir(dir).unwrap();
++    }
++
++    #[test]
++    fn all_classic_control_rows_have_simplified_chinese_labels_and_help() {
++        i18n::set_language(Some("zh-CN"));
++        assert_eq!(i18n::text("look.tab.controls"), "控制");
++        assert_eq!(control_on_off(true), "开");
++        let rows = control_rows();
++        assert_eq!(rows.len(), 30);
++        assert_eq!(
++            control_edit_choice_text(ControlRow::VehicleAutoCenter, 1),
++            "自动（1.5 秒）"
++        );
++        for item in rows {
++            let (label, _, when, help) = control_row_info(item);
++            let is_han = |c: char| ('\u{4e00}'..='\u{9fff}').contains(&c);
++            assert!(label.chars().any(is_han), "{label}");
++            assert!(help.chars().any(is_han), "{help}");
++            assert!(i18n::text(when).chars().any(is_han), "{when}");
++        }
++        i18n::set_language(None);
++    }
++}
+diff --git a/locales/en.json b/locales/en.json
+index 506f94a..fd62aa5 100644
+--- a/locales/en.json
++++ b/locales/en.json
+@@ -407,6 +407,104 @@
+     "status.taken_next_start": "Taken at the next start.",
+     "status.texture_drop_inactive": "not in effect: the title's band choice is not the layer's on this build",
+     "status.upscaler_missing": "{0} not there: {1}.",
+-    "status.waits_frame_reset": "Waits for the title's frame reset."
++    "status.waits_frame_reset": "Waits for the title's frame reset.",
++    "controls.choice.cancel": "cancel",
++    "controls.choice.gta": "Standard (GTA)",
++    "controls.choice.fps": "Standard FPS",
++    "controls.choice.choose": "choose...",
++    "controls.when.rebind": "rebind",
++    "controls.when.action": "action",
++    "controls.when.listening": "listening",
++    "controls.press_key": "[ Press key... ]",
++    "controls.page_about": "Live Mouse & Keyboard settings (saved to controls.ini).",
++    "controls.hint.listening": "Press new key/Mouse3-5   Esc cancel   Delete clear",
++    "controls.hint.edit": "Left/Right choose   A/Enter set   B/Esc cancel",
++    "controls.hint.browse": "Up/Down move  Left/Right tab  Enter edit/rebind  Esc close  F10 hide",
++    "controls.effect.listening": "Press any keyboard key or Mouse3/4/5 to bind. Esc cancels; Delete clears the binding.",
++    "controls.effect.binding": "Default: {0}. Applies immediately and updates controls.ini (keycap prompts update on restart).",
++    "controls.effect.now": "Applies immediately and updates controls.ini. Hotkeys while captured: [ / ] adjust sensitivity.",
++    "controls.effect.restart": "Updates controls.ini and applies on restart.",
++    "controls.effect.locked": "LARP_CONTROLS=pad disables mouse and keyboard input.",
++    "controls.file": "File: {0}",
++    "controls.note.cancelled": "Rebind cancelled.",
++    "controls.note.cleared": "Cleared {0} (saved to {1}).",
++    "controls.note.clear_failed": "Cleared {0} (save failed: {1}).",
++    "controls.note.bound": "Bound {0} -> {1} (saved to {2}).",
++    "controls.note.bind_failed": "Bound {0} live, but could not save controls.ini ({1}).",
++    "controls.note.changed": "{0} -> {1} ({2})",
++    "controls.note.reset_gta": "Reset all controls to GTA Standard PC defaults ({0}).",
++    "controls.note.reset_fps": "Applied Standard FPS preset (crouch=Shift, sprint=Ctrl; {0}).",
++    "controls.note.save_failed": "Applied live, but failed to save controls.ini ({0}).",
++    "controls.note.pad_only": "Fixed by LARP_CONTROLS=pad in the environment: not changed here.",
++    "controls.note.press_key": "Press any keyboard key or Mouse3/4/5 (Esc cancels, Del clears).",
++    "controls.enabled.label": "Mouse & keyboard",
++    "controls.enabled.about": "Enable PC mouse & keyboard input (controllers still work; LARP_CONTROLS=pad locks off).",
++    "controls.sensitivity.label": "Mouse sensitivity",
++    "controls.sensitivity.about": "Mouse look speed multiplier (works for both stick and direct camera; [ and ] adjust live).",
++    "controls.invert_y.label": "Invert mouse Y",
++    "controls.invert_y.about": "Invert vertical mouse camera look.",
++    "controls.wheel.label": "Invert wheel scroll",
++    "controls.wheel.about": "Reverse scroll wheel direction for weapon/radio cycling.",
++    "controls.center.label": "Vehicle auto-center",
++    "controls.center.about": "Vehicle camera auto-center: on (stock), auto (1.5s mouse hold), or off (F8 cycles live when hooked).",
++    "controls.reset.label": "Reset / Preset",
++    "controls.reset.about": "Reset to GTA Standard PC defaults or apply Standard FPS preset (crouch=Shift, sprint=Ctrl).",
++    "controls.bind.move_up.label": "Move forward / Gas",
++    "controls.bind.move_up.about": "Move forward on foot, or accelerate in a vehicle.",
++    "controls.bind.move_down.label": "Move backward / Brake",
++    "controls.bind.move_down.about": "Move backward on foot, or brake/reverse in a vehicle.",
++    "controls.bind.move_left.label": "Move left / Steer left",
++    "controls.bind.move_left.about": "Strafe left on foot, or steer left in a vehicle.",
++    "controls.bind.move_right.label": "Move right / Steer right",
++    "controls.bind.move_right.about": "Strafe right on foot, or steer right in a vehicle.",
++    "controls.bind.sprint.label": "Sprint / Handbrake (A)",
++    "controls.bind.sprint.about": "Xbox A: sprint on foot, handbrake in vehicles, confirm in menus.",
++    "controls.bind.jump.label": "Jump / Melee (X)",
++    "controls.bind.jump.about": "Xbox X: jump/climb/melee on foot, switch weapon in vehicles.",
++    "controls.bind.reload.label": "Reload / Cancel (B)",
++    "controls.bind.reload.about": "Xbox B: reload weapon, melee/cancel, back in menus.",
++    "controls.bind.enter_vehicle.label": "Enter / Hijack (Y)",
++    "controls.bind.enter_vehicle.about": "Xbox Y: enter, hijack, or exit vehicles.",
++    "controls.bind.interact.label": "Interact (D-pad Right)",
++    "controls.bind.interact.about": "Context interact action (also drives D-pad Right).",
++    "controls.bind.weapon_wheel.label": "Weapon wheel (LB)",
++    "controls.bind.weapon_wheel.about": "Left bumper: hold to open the weapon/item wheel.",
++    "controls.bind.cover.label": "Cover / Car fire (RB)",
++    "controls.bind.cover.about": "Right bumper: take cover on foot, fire weapon from vehicle.",
++    "controls.bind.crouch.label": "Crouch / Horn (LS)",
++    "controls.bind.crouch.about": "Left stick click: crouch/stealth on foot, horn in vehicles.",
++    "controls.bind.look_behind.label": "Look behind (RS)",
++    "controls.bind.look_behind.about": "Right stick click: look behind you (MMB also triggers RS).",
++    "controls.bind.focus.label": "Focus / Special (LS+RS)",
++    "controls.bind.focus.about": "Presses LS + RS together in one button (CapsLock, Mouse4, Mouse5, or any key).",
++    "controls.bind.menu.label": "Pause / Menu (Start)",
++    "controls.bind.menu.about": "Open the pause menu.",
++    "controls.bind.view.label": "Camera / View (Back)",
++    "controls.bind.view.about": "Cycle camera distance or view mode.",
++    "controls.bind.dpad_up.label": "D-pad Up (Phone)",
++    "controls.bind.dpad_up.about": "D-pad Up: phone / menu up.",
++    "controls.bind.dpad_down.label": "D-pad Down",
++    "controls.bind.dpad_down.about": "D-pad Down: character switch / menu down.",
++    "controls.bind.dpad_left.label": "D-pad Left",
++    "controls.bind.dpad_left.about": "D-pad Left: context action / menu left.",
++    "controls.bind.dpad_right.label": "D-pad Right",
++    "controls.bind.dpad_right.about": "D-pad Right: interact / menu right.",
++    "controls.bind.shoot_key.label": "Shoot fallback (RT)",
++    "controls.bind.shoot_key.about": "Keyboard fallback for Right Trigger (LMB always fires/accelerates).",
++    "controls.bind.aim_key.label": "Aim fallback (LT)",
++    "controls.bind.aim_key.about": "Keyboard fallback for Left Trigger (RMB always aims/brakes).",
++    "controls.choice.center_auto": "auto (1.5s)",
++    "controls.binding.unbound": "(unbound)",
++    "controls.binding.unknown": "(unknown)",
++    "controls.bind.handbrake.label": "Driving handbrake (A)",
++    "controls.bind.handbrake.about": "Vehicle handbrake when keyboard_driving=1 (yields to X in Cinematic Camera for Auto Drive).",
++    "controls.bind.right_stick_mouse.label": "Mouse -> Right stick",
++    "controls.bind.right_stick_mouse.about": "Hold under LARP_MOUSE_CAMERA=direct to steer the 360-degree Right Stick with mouse (minigames).",
++    "menu.choice.hud_centered": "centered",
++    "menu.choice.hud_screen_edges": "screen edges",
++    "setting.hud_placement.label": "HUD placement",
++    "setting.hud_placement.about": "Experimental radar placement on native ultrawide output.",
++    "setting.hud_scale.label": "HUD scale",
++    "setting.hud_scale.about": "Experimental radar size, anchored at the bottom left."
+   }
+ }
+diff --git a/locales/zh-CN.json b/locales/zh-CN.json
+index adeed0f..a773a0a 100644
+--- a/locales/zh-CN.json
++++ b/locales/zh-CN.json
+@@ -407,6 +407,104 @@
+     "status.taken_next_start": "将在下次启动时生效。",
+     "status.texture_drop_inactive": "未生效：当前版本未接管游戏的纹理分级选择",
+     "status.upscaler_missing": "{0} 不可用：{1}。",
+-    "status.waits_frame_reset": "等待游戏帧重置。"
++    "status.waits_frame_reset": "等待游戏帧重置。",
++    "controls.choice.cancel": "取消",
++    "controls.choice.gta": "GTA 标准键位",
++    "controls.choice.fps": "FPS 标准键位",
++    "controls.choice.choose": "请选择…",
++    "controls.when.rebind": "可改键",
++    "controls.when.action": "可操作",
++    "controls.when.listening": "等待输入",
++    "controls.press_key": "[ 请按键 ]",
++    "controls.page_about": "键鼠设置，自动保存到 controls.ini。",
++    "controls.hint.listening": "按新键或鼠标 3–5   Esc 取消   Delete 清除",
++    "controls.hint.edit": "左/右 选择   A/Enter 确认   B/Esc 取消",
++    "controls.hint.browse": "上/下 移动   左/右 切页   Enter 修改   Esc 关闭   F10 隐藏",
++    "controls.effect.listening": "按任意键或鼠标 3/4/5 绑定。Esc 取消，Delete 清除。",
++    "controls.effect.binding": "默认键位 {0}。立即生效并写入 controls.ini。按键提示在重启后更新。",
++    "controls.effect.now": "立即生效并写入 controls.ini。鼠标被捕获时可按 [ 或 ] 调节灵敏度。",
++    "controls.effect.restart": "写入 controls.ini，下次启动时生效。",
++    "controls.effect.locked": "LARP_CONTROLS=pad 已锁定为仅手柄。",
++    "controls.file": "配置文件 {0}",
++    "controls.note.cancelled": "已取消改键。",
++    "controls.note.cleared": "已清除「{0}」，保存至 {1}。",
++    "controls.note.clear_failed": "已清除「{0}」，保存失败（{1}）。",
++    "controls.note.bound": "「{0}」已绑定为 {1}，保存至 {2}。",
++    "controls.note.bind_failed": "「{0}」的改键已生效，保存 controls.ini 失败（{1}）。",
++    "controls.note.changed": "「{0}」设为 {1}（{2}）。",
++    "controls.note.reset_gta": "已恢复 GTA 标准键位（{0}）。",
++    "controls.note.reset_fps": "已应用 FPS 标准键位（Shift 蹲伏，Ctrl 冲刺，{0}）。",
++    "controls.note.save_failed": "设置已生效，保存 controls.ini 失败（{0}）。",
++    "controls.note.pad_only": "LARP_CONTROLS=pad 已锁定为仅手柄，本页无法修改。",
++    "controls.note.press_key": "按任意键或鼠标 3/4/5。Esc 取消，Delete 清除。",
++    "controls.enabled.label": "鼠标与键盘",
++    "controls.enabled.about": "开启鼠标和键盘输入，手柄仍可使用。LARP_CONTROLS=pad 会锁定关闭。",
++    "controls.sensitivity.label": "鼠标灵敏度",
++    "controls.sensitivity.about": "调节鼠标转视角的速度，适用于摇杆模拟和直控视角。按 [ 或 ] 可实时调节。",
++    "controls.invert_y.label": "反转鼠标纵轴",
++    "controls.invert_y.about": "反转鼠标上下移动时的镜头方向。",
++    "controls.wheel.label": "反转鼠标滚轮",
++    "controls.wheel.about": "反转滚轮切换武器和电台的方向。",
++    "controls.center.label": "驾驶视角自动回正",
++    "controls.center.about": "可关闭、自动（鼠标操作后保持 1.5 秒）或开启。支持时可按 F8 即时切换。",
++    "controls.reset.label": "重置 / 键位预设",
++    "controls.reset.about": "可恢复 GTA 标准键位，或采用 FPS 标准键位（Shift 蹲伏，Ctrl 冲刺）。",
++    "controls.bind.move_up.label": "向前移动 / 加速",
++    "controls.bind.move_up.about": "步行时向前移动，驾驶时踩油门。",
++    "controls.bind.move_down.label": "向后移动 / 刹车",
++    "controls.bind.move_down.about": "步行时向后移动，驾驶时刹车或倒车。",
++    "controls.bind.move_left.label": "向左移动 / 左转",
++    "controls.bind.move_left.about": "步行时向左横移，驾驶时向左打方向。",
++    "controls.bind.move_right.label": "向右移动 / 右转",
++    "controls.bind.move_right.about": "步行时向右横移，驾驶时向右打方向。",
++    "controls.bind.sprint.label": "冲刺 / 手刹 (A)",
++    "controls.bind.sprint.about": "Xbox A 键。步行时冲刺，驾驶时拉手刹，在菜单中确认。",
++    "controls.bind.jump.label": "跳跃 / 近战 (X)",
++    "controls.bind.jump.about": "Xbox X 键。步行时跳跃、攀爬或近战，乘车时切换武器。",
++    "controls.bind.reload.label": "换弹 / 取消 (B)",
++    "controls.bind.reload.about": "Xbox B 键。换弹、近战或取消，在菜单中返回。",
++    "controls.bind.enter_vehicle.label": "上车 / 劫车 (Y)",
++    "controls.bind.enter_vehicle.about": "Xbox Y 键。上车、劫车或下车。",
++    "controls.bind.interact.label": "互动 (十字键右)",
++    "controls.bind.interact.about": "触发当前场景的互动，也可模拟十字键右。",
++    "controls.bind.weapon_wheel.label": "武器轮盘 (LB)",
++    "controls.bind.weapon_wheel.about": "按住左肩键打开武器或物品轮盘。",
++    "controls.bind.cover.label": "掩体 / 车内开火 (RB)",
++    "controls.bind.cover.about": "右肩键。步行时进入掩体，乘车时开火。",
++    "controls.bind.crouch.label": "蹲伏 / 鸣笛 (LS)",
++    "controls.bind.crouch.about": "按下左摇杆。步行时蹲伏潜行，驾驶时鸣笛。",
++    "controls.bind.look_behind.label": "回头看 (RS)",
++    "controls.bind.look_behind.about": "按下右摇杆回头看。鼠标中键也可触发。",
++    "controls.bind.focus.label": "专注 / 特殊动作 (LS+RS)",
++    "controls.bind.focus.about": "同时按下左右摇杆。可绑定 Caps Lock、鼠标侧键或其他按键。",
++    "controls.bind.menu.label": "暂停 / 菜单 (Start)",
++    "controls.bind.menu.about": "打开暂停菜单。",
++    "controls.bind.view.label": "切换视角 (Back)",
++    "controls.bind.view.about": "切换镜头距离或视角模式。",
++    "controls.bind.dpad_up.label": "十字键上 / 手机",
++    "controls.bind.dpad_up.about": "打开手机，或在菜单中向上移动。",
++    "controls.bind.dpad_down.label": "十字键下",
++    "controls.bind.dpad_down.about": "切换角色，或在菜单中向下移动。",
++    "controls.bind.dpad_left.label": "十字键左",
++    "controls.bind.dpad_left.about": "触发场景操作，或在菜单中向左移动。",
++    "controls.bind.dpad_right.label": "十字键右",
++    "controls.bind.dpad_right.about": "触发互动，或在菜单中向右移动。",
++    "controls.bind.shoot_key.label": "备用射击键 (RT)",
++    "controls.bind.shoot_key.about": "用键盘模拟右扳机。鼠标左键仍可开火或加速。",
++    "controls.bind.aim_key.label": "备用瞄准键 (LT)",
++    "controls.bind.aim_key.about": "用键盘模拟左扳机。鼠标右键仍可瞄准或刹车。",
++    "controls.choice.center_auto": "自动（1.5 秒）",
++    "controls.binding.unbound": "未绑定",
++    "controls.binding.unknown": "未知键位",
++    "controls.bind.handbrake.label": "驾驶时拉手刹 (A)",
++    "controls.bind.handbrake.about": "开启键盘驾驶后使用。电影镜头模式下保留自动驾驶的 X 键功能。",
++    "controls.bind.right_stick_mouse.label": "鼠标模拟右摇杆",
++    "controls.bind.right_stick_mouse.about": "使用鼠标直控视角时，按住此键用鼠标模拟右摇杆，适用于小游戏。",
++    "menu.choice.hud_centered": "居中",
++    "menu.choice.hud_screen_edges": "贴近屏幕边缘",
++    "setting.hud_placement.label": "HUD 位置",
++    "setting.hud_placement.about": "调整雷达在原生超宽屏上的位置。此项为实验功能。",
++    "setting.hud_scale.label": "HUD 缩放",
++    "setting.hud_scale.about": "调整左下角雷达的大小。此项为实验功能。"
+   }
+ }
