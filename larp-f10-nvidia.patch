@@ -1,5 +1,5 @@
 diff --git a/crates/larp-hle/src/settings.rs b/crates/larp-hle/src/settings.rs
-index cbf21e7..ab8e7a2 100644
+index bfcfc46..4886db6 100644
 --- a/crates/larp-hle/src/settings.rs
 +++ b/crates/larp-hle/src/settings.rs
 @@ -337,6 +337,8 @@ fn display_choice(target: Target, text: &str) -> String {
@@ -11,7 +11,7 @@ index cbf21e7..ab8e7a2 100644
          _ => None,
      };
      key.map_or_else(|| text.to_owned(), |k| larp_core::i18n::text(k).to_owned())
-@@ -435,7 +437,15 @@ pub fn load(path: PathBuf) {
+@@ -485,7 +487,15 @@ pub fn load(path: PathBuf) {
      let text = match std::fs::read_to_string(&path) {
          Ok(text) => text,
          Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
@@ -29,7 +29,7 @@ index cbf21e7..ab8e7a2 100644
                  Ok(()) => println!(
                      "settings       {} written with its defaults",
 diff --git a/crates/larp-hle/src/settings/menu.rs b/crates/larp-hle/src/settings/menu.rs
-index 7db0fe4..fa86de6 100644
+index 99aedc6..c227019 100644
 --- a/crates/larp-hle/src/settings/menu.rs
 +++ b/crates/larp-hle/src/settings/menu.rs
 @@ -7,6 +7,7 @@
@@ -40,7 +40,7 @@ index 7db0fe4..fa86de6 100644
  use larp_game::settings::{Page, Target, When};
  use larp_gpu::overlay::{self, Band, Panel, Row, Span, Tone};
  
-@@ -293,18 +294,17 @@ pub fn input_with_keys(held: u32, anything: bool, raw_vks: &[u8]) -> bool {
+@@ -295,18 +296,17 @@ pub fn input_with_keys(held: u32, anything: bool, raw_vks: &[u8]) -> bool {
              s.menu.held = held;
              let meta = mouse::CONTROLS[rb.control_idx];
              if vk == 0x1B {
@@ -65,7 +65,7 @@ index 7db0fe4..fa86de6 100644
                      }
                  }
              } else {
-@@ -316,17 +316,13 @@ pub fn input_with_keys(held: u32, anything: bool, raw_vks: &[u8]) -> bool {
+@@ -318,17 +318,13 @@ pub fn input_with_keys(held: u32, anything: bool, raw_vks: &[u8]) -> bool {
                              name,
                              path.display()
                          );
@@ -88,7 +88,7 @@ index 7db0fe4..fa86de6 100644
                      }
                  }
              }
-@@ -501,25 +497,38 @@ fn control_current_edit_idx(row: ControlRow) -> usize {
+@@ -507,33 +503,38 @@ fn control_current_edit_idx(row: ControlRow) -> usize {
      }
  }
  
@@ -110,25 +110,32 @@ index 7db0fe4..fa86de6 100644
 +
  fn control_edit_choice_text(row: ControlRow, idx: usize) -> String {
      match row {
-         ControlRow::Enabled | ControlRow::InvertY | ControlRow::WheelInvert => {
+-        ControlRow::Enabled
+-        | ControlRow::InvertY
+-        | ControlRow::WheelInvert => {
 -            if idx == 0 {
 -                "off".to_owned()
 -            } else {
 -                "on".to_owned()
 -            }
++        ControlRow::Enabled | ControlRow::InvertY | ControlRow::WheelInvert | ControlRow::KeyboardDriving => {
 +            control_on_off(idx != 0).to_owned()
          }
+-        ControlRow::KeyboardDriving => larp_core::i18n::text(if idx == 0 {
+-            "menu.choice.off"
+-        } else {
+-            "menu.choice.on"
++        ControlRow::VehicleAutoCenter => control_auto_center(match idx {
++            0 => mouse::AutoCenterMode::Off,
++            1 => mouse::AutoCenterMode::Auto,
++            _ => mouse::AutoCenterMode::On,
+         })
+         .to_owned(),
 -        ControlRow::VehicleAutoCenter => match idx {
 -            0 => "off".to_owned(),
 -            1 => "auto (1.5s)".to_owned(),
 -            _ => "on".to_owned(),
 -        },
-+        ControlRow::VehicleAutoCenter => control_auto_center(match idx {
-+            0 => mouse::AutoCenterMode::Off,
-+            1 => mouse::AutoCenterMode::Auto,
-+            _ => mouse::AutoCenterMode::On,
-+        })
-+        .to_owned(),
          ControlRow::Sensitivity => format!("{:.2}", SENS_STEPS[idx.min(SENS_STEPS.len() - 1)]),
          ControlRow::ResetDefaults => match idx {
 -            1 => "Standard (GTA)".to_owned(),
@@ -140,7 +147,7 @@ index 7db0fe4..fa86de6 100644
          },
          ControlRow::Bind(_) => String::new(),
      }
-@@ -530,40 +539,37 @@ fn apply_control_edit(s: &mut State, row: ControlRow, idx: usize) {
+@@ -544,40 +545,37 @@ fn apply_control_edit(s: &mut State, row: ControlRow, idx: usize) {
          ControlRow::Enabled => {
              let on = idx != 0;
              mouse::set_live_enabled(on).map(|p| {
@@ -197,7 +204,7 @@ index 7db0fe4..fa86de6 100644
              })
          }
          ControlRow::VehicleAutoCenter => {
-@@ -573,25 +579,18 @@ fn apply_control_edit(s: &mut State, row: ControlRow, idx: usize) {
+@@ -587,11 +585,10 @@ fn apply_control_edit(s: &mut State, row: ControlRow, idx: usize) {
                  _ => mouse::AutoCenterMode::On,
              };
              mouse::set_vehicle_auto_center_mode(mode).map(|p| {
@@ -211,6 +218,9 @@ index 7db0fe4..fa86de6 100644
 +                    &p.file_name().unwrap_or_default().to_string_lossy(),
 +                ])
              })
+         }
+         ControlRow::KeyboardDriving => {
+@@ -607,16 +604,10 @@ fn apply_control_edit(s: &mut State, row: ControlRow, idx: usize) {
          }
          ControlRow::ResetDefaults => match idx {
              1 => mouse::reset_defaults().map(|p| {
@@ -229,7 +239,7 @@ index 7db0fe4..fa86de6 100644
              }),
              _ => return,
          },
-@@ -603,9 +602,7 @@ fn apply_control_edit(s: &mut State, row: ControlRow, idx: usize) {
+@@ -628,9 +619,7 @@ fn apply_control_edit(s: &mut State, row: ControlRow, idx: usize) {
              s.menu.note = Some(msg);
          }
          Err(e) => {
@@ -240,7 +250,7 @@ index 7db0fe4..fa86de6 100644
          }
      }
  }
-@@ -643,7 +640,7 @@ fn act_on_controls(s: &mut State, act: u32) {
+@@ -674,7 +663,7 @@ fn act_on_controls(s: &mut State, act: u32) {
          match cur {
              ControlRow::Enabled if mouse::controls_mode() == mouse::ControlsMode::Pad => {
                  s.menu.note = Some(
@@ -249,7 +259,7 @@ index 7db0fe4..fa86de6 100644
                  );
              }
              ControlRow::Bind(control_idx) => {
-@@ -653,7 +650,7 @@ fn act_on_controls(s: &mut State, act: u32) {
+@@ -684,7 +673,7 @@ fn act_on_controls(s: &mut State, act: u32) {
                      wait_release: true,
                  });
                  s.menu.note = Some(
@@ -258,7 +268,7 @@ index 7db0fe4..fa86de6 100644
                  );
              }
              _ => {
-@@ -802,7 +799,7 @@ fn title_row(page: usize) -> Row {
+@@ -833,7 +822,7 @@ fn title_row(page: usize) -> Row {
      let mut title = vec![span(1, larp_core::i18n::text("menu.title"), Tone::Heading)];
      let page_names = [
          larp_core::i18n::text("menu.page.picture"),
@@ -267,7 +277,7 @@ index 7db0fe4..fa86de6 100644
          larp_core::i18n::text("menu.page.untested"),
      ];
      let tabs_width: u16 = page_names
-@@ -825,59 +822,64 @@ fn title_row(page: usize) -> Row {
+@@ -856,69 +845,74 @@ fn title_row(page: usize) -> Row {
  }
  
  fn control_row_info(item: ControlRow) -> (&'static str, String, &'static str, &'static str) {
@@ -334,6 +344,18 @@ index 7db0fe4..fa86de6 100644
 -            "Vehicle camera auto-center: on (stock), auto (1.5s mouse hold), or off (F8 cycles live when hooked).",
 +            i18n::text("controls.center.about"),
          ),
+         ControlRow::KeyboardDriving => (
+             larp_core::i18n::text("controls.keyboard_driving.label"),
+             larp_core::i18n::text(if mouse::keyboard_driving_wanted() { "menu.choice.on" } else { "menu.choice.off" }).to_owned(),
+             if mouse::keyboard_driving_wanted() == crate::vehicle::keyboard_driving() {
+-                "now"
++                "menu.when.now"
+             } else {
+-                "restart"
++                "menu.when.start"
+             },
+             larp_core::i18n::text("controls.about.keyboard_driving"),
+         ),
          ControlRow::Bind(i) => {
              let m = mouse::CONTROLS[i];
 -            (m.label, mouse::format_binding(m.key), "rebind", m.about)
@@ -360,7 +382,7 @@ index 7db0fe4..fa86de6 100644
          ),
      }
  }
-@@ -893,7 +895,7 @@ fn show_controls(s: &State) {
+@@ -934,7 +928,7 @@ fn show_controls(s: &State) {
          vec![
              span(
                  1,
@@ -369,11 +391,12 @@ index 7db0fe4..fa86de6 100644
                  Tone::Dim,
              ),
              span(WHEN_AT + 6, format!("{}/{}", at + 1, list.len()), Tone::Dim),
-@@ -911,12 +913,14 @@ fn show_controls(s: &State) {
+@@ -952,13 +946,14 @@ fn show_controls(s: &State) {
          let label_tone = if selected { Tone::Heading } else { Tone::Text };
          let mut spans = vec![span(LABEL_AT, label, label_tone)];
          let tag_tone = match tag {
 -            "env" => Tone::Fixed,
+-            "restart" => Tone::Later,
 +            "menu.when.env" => Tone::Fixed,
 +            "menu.when.start" => Tone::Later,
              _ => Tone::Now,
@@ -387,7 +410,7 @@ index 7db0fe4..fa86de6 100644
          } else if selected && let Some(e) = s.menu.edit {
              spans.push(span(
                  VALUE_AT,
-@@ -950,14 +954,19 @@ fn show_controls(s: &State) {
+@@ -992,14 +987,19 @@ fn show_controls(s: &State) {
      }
  
      let effect_text = if s.menu.rebind.is_some() {
@@ -413,7 +436,7 @@ index 7db0fe4..fa86de6 100644
              .to_owned()
      };
      let mut effect = wrap(&effect_text, (COLUMNS - 2) as usize);
-@@ -982,13 +991,16 @@ fn show_controls(s: &State) {
+@@ -1024,13 +1024,16 @@ fn show_controls(s: &State) {
          .menu
          .note
          .clone()
@@ -434,7 +457,7 @@ index 7db0fe4..fa86de6 100644
              .collect::<Vec<_>>()
              .into_iter()
              .rev()
-@@ -998,11 +1010,11 @@ fn show_controls(s: &State) {
+@@ -1040,11 +1043,11 @@ fn show_controls(s: &State) {
      rows.push(row(Band::Plain, vec![span(1, status, Tone::Later)]));
      rows.push(rule());
      let hints = if s.menu.rebind.is_some() {
@@ -449,7 +472,7 @@ index 7db0fe4..fa86de6 100644
      };
      rows.push(row(Band::Plain, vec![span(1, hints, Tone::Dim)]));
      overlay::show(Panel {
-@@ -1168,3 +1180,65 @@ fn show_classic(s: &State) {
+@@ -1210,3 +1213,65 @@ fn show_classic(s: &State) {
          rows,
      });
  }
@@ -516,10 +539,22 @@ index 7db0fe4..fa86de6 100644
 +    }
 +}
 diff --git a/locales/en.json b/locales/en.json
-index 506f94a..fd62aa5 100644
+index 977c6a5..7e3d8f3 100644
 --- a/locales/en.json
 +++ b/locales/en.json
-@@ -407,6 +407,104 @@
+@@ -1,7 +1,10 @@
+ {
+   "tag": "en",
+   "name": "English",
+-  "aliases": ["en-US", "en-GB"],
++  "aliases": [
++    "en-US",
++    "en-GB"
++  ],
+   "messages": {
+     "advisor.nv_heap_fix": "[advisor] Fix once from an Administrator PowerShell: larp.exe nv-profile --mb 2048",
+     "advisor.nv_heap_warn": "[advisor] NVIDIA shader heap is at default 512 MiB (can cause 0x887A0005 Device Lost crashes).",
+@@ -422,6 +425,100 @@
      "status.taken_next_start": "Taken at the next start.",
      "status.texture_drop_inactive": "not in effect: the title's band choice is not the layer's on this build",
      "status.upscaler_missing": "{0} not there: {1}.",
@@ -618,18 +653,29 @@ index 506f94a..fd62aa5 100644
 +    "controls.bind.right_stick_mouse.label": "Mouse -> Right stick",
 +    "controls.bind.right_stick_mouse.about": "Hold under LARP_MOUSE_CAMERA=direct to steer the 360-degree Right Stick with mouse (minigames).",
 +    "menu.choice.hud_centered": "centered",
-+    "menu.choice.hud_screen_edges": "screen edges",
-+    "setting.hud_placement.label": "HUD placement",
-+    "setting.hud_placement.about": "Experimental radar placement on native ultrawide output.",
-+    "setting.hud_scale.label": "HUD scale",
-+    "setting.hud_scale.about": "Experimental radar size, anchored at the bottom left."
++    "menu.choice.hud_screen_edges": "screen edges"
    }
  }
 diff --git a/locales/zh-CN.json b/locales/zh-CN.json
-index adeed0f..a773a0a 100644
+index 105bdb0..3667df9 100644
 --- a/locales/zh-CN.json
 +++ b/locales/zh-CN.json
-@@ -407,6 +407,104 @@
+@@ -1,7 +1,13 @@
+ {
+   "tag": "zh-CN",
+   "name": "简体中文",
+-  "aliases": ["zh", "zh-Hans", "zh-Hans-CN", "zh-SG", "zh-Hans-SG"],
++  "aliases": [
++    "zh",
++    "zh-Hans",
++    "zh-Hans-CN",
++    "zh-SG",
++    "zh-Hans-SG"
++  ],
+   "messages": {
+     "advisor.nv_heap_fix": "[advisor] 请在管理员 PowerShell 中执行一次修复：larp.exe nv-profile --mb 2048",
+     "advisor.nv_heap_warn": "[advisor] NVIDIA 着色器堆仍为默认 512 MiB（可能导致 0x887A0005 设备丢失崩溃）。",
+@@ -422,6 +428,100 @@
      "status.taken_next_start": "将在下次启动时生效。",
      "status.texture_drop_inactive": "未生效：当前版本未接管游戏的纹理分级选择",
      "status.upscaler_missing": "{0} 不可用：{1}。",
@@ -728,10 +774,6 @@ index adeed0f..a773a0a 100644
 +    "controls.bind.right_stick_mouse.label": "鼠标模拟右摇杆",
 +    "controls.bind.right_stick_mouse.about": "使用鼠标直控视角时，按住此键用鼠标模拟右摇杆，适用于小游戏。",
 +    "menu.choice.hud_centered": "居中",
-+    "menu.choice.hud_screen_edges": "贴近屏幕边缘",
-+    "setting.hud_placement.label": "HUD 位置",
-+    "setting.hud_placement.about": "调整雷达在原生超宽屏上的位置。此项为实验功能。",
-+    "setting.hud_scale.label": "HUD 缩放",
-+    "setting.hud_scale.about": "调整左下角雷达的大小。此项为实验功能。"
++    "menu.choice.hud_screen_edges": "贴近屏幕边缘"
    }
  }

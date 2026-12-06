@@ -47,6 +47,7 @@ namespace LarpLauncher
 
             Button(launch, 33, 458, 237, 42, true);
             Button(log, 284, 458, 150, 42, false);
+            Button(advanced, 448, 458, 175, 42, false);
             status.ForeColor = Muted;
             status.SetBounds(33, 512, 724, 47);
             status.AccessibleName = LauncherText.Get("Launch status", "启动状态");

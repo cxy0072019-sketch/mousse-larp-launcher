@@ -23,13 +23,13 @@ namespace LarpLauncher
         private const string SdlUrl = "https://github.com/libsdl-org/SDL/releases/download/release-3.4.20/SDL3-3.4.20-win32-x64.zip";
         private const string SdlHash = "368bed8b24e44ad9ea372990814f2343fcfb9e468abb7f8f4a3bc146c7304752";
 #if AMD_RADEON
-        private const string Tag = "v1.1.6-amd";
-        private const string ArchiveName = "larp-v1.1.6-windows-amd-FULL.zip";
-        private const string ArchiveHash = "2538ca2b16a6c05194673cf915a10f6f984d8cd92c17ec0fbb44c0ca30aab044";
+        private const string Tag = "v1.1.8-amd";
+        private const string ArchiveName = "larp-v1.1.8-windows-amd-FULL.zip";
+        private const string ArchiveHash = "3b400bfd89cad0429574000f61e60307c3d0a04f92e4f56a51d05fbbfc94b571";
 #else
-        private const string Tag = "v1.1.6";
-        private const string ArchiveName = "larp-v1.1.6-windows-nvidia-FULL.zip";
-        private const string ArchiveHash = "05085673fa30bb66be41a47a4c8bc010a8966e5ff83d64bdae4064233a4ffb20";
+        private const string Tag = "v1.1.9";
+        private const string ArchiveName = "larp-v1.1.9-windows-nvidia-FULL.zip";
+        private const string ArchiveHash = "ac27d77cfd84b78681371d32bf3314d9473f81fc3f9f05298253702bb014de4c";
 #endif
         public readonly string StateRoot;
         private readonly string runtimeRoot;

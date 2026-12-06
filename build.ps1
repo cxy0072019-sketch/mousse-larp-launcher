@@ -32,7 +32,7 @@ try {
                 "/out:$binary", '/win32manifest:Launcher.manifest', "/win32icon:$icon", "/resource:$cover,Mousse.Cover.png",
                 '/reference:System.Core.dll', '/reference:System.IO.Compression.dll',
                 '/reference:System.Drawing.dll', '/reference:System.Windows.Forms.dll',
-                'Launcher.cs', 'LauncherDesign.cs', 'LauncherText.cs', 'GraphicsMemory.cs', 'RuntimeInstallation.cs')
+                'Launcher.cs', 'LauncherDesign.cs', 'LauncherText.cs', 'GraphicsMemory.cs', 'RuntimeInstallation.cs', 'PipelineWaitSettings.cs')
             if ($gpu -eq 'AMD') { $options += '/define:AMD_RADEON' }
             if ($language -eq 'ZH-CN') { $options += '/define:CHINESE' }
             if ($trainer) { $options += "/resource:$trainer,Mousse.MenyooOriginal.zip" }

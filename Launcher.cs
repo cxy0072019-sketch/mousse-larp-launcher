@@ -16,23 +16,25 @@ using System.Windows.Forms;
 using System.Xml;
 
 [assembly: AssemblyVersion(LarpLauncher.LauncherBuild.Version + ".0")]
-[assembly: AssemblyFileVersion(LarpLauncher.LauncherBuild.Version + ".0")]
-[assembly: AssemblyInformationalVersion(LarpLauncher.LauncherBuild.Version)]
+[assembly: AssemblyFileVersion(LarpLauncher.LauncherBuild.Revision)]
+[assembly: AssemblyInformationalVersion(LarpLauncher.LauncherBuild.Revision)]
 
 namespace LarpLauncher
 {
     internal static class LauncherBuild
     {
 #if AMD_RADEON
+        public const string Version = "1.1.8";
         public const string Gpu = "AMD Radeon";
         public const uint VendorId = 0x1002;
-        public const string CacheDirectory = "v1.1.6-radeon";
+        public const string CacheDirectory = "v1.1.7-radeon";
 #else
+        public const string Version = "1.1.9";
         public const string Gpu = "NVIDIA";
         public const uint VendorId = 0x10de;
-        public const string CacheDirectory = "v1.1.6-nvidia";
+        public const string CacheDirectory = "v1.1.7-nvidia";
 #endif
-        public const string Version = "1.1.6";
+        public const string Revision = Version + ".0";
     }
 
     internal sealed class LaunchRequest
@@ -83,10 +85,12 @@ namespace LarpLauncher
         private readonly string root;
 
         public readonly RuntimeInstallation Installation;
+        public readonly PipelineWaitSettings PipelineWait;
         public PortableRuntime(RuntimeInstallation embedded)
         {
             Installation = embedded;
             root = Path.GetFullPath(embedded.StateRoot);
+            PipelineWait = new PipelineWaitSettings(root);
         }
 
         public string LogPath { get { return Path.Combine(root, "logs", "play.log"); } }
@@ -202,6 +206,7 @@ namespace LarpLauncher
             start.EnvironmentVariables["TEMP"] = Path.Combine(cacheDirectory, "temp");
             start.EnvironmentVariables["TMP"] = start.EnvironmentVariables["TEMP"];
             start.EnvironmentVariables["LARP_INITIAL_FRAME_RATE"] = frameRate;
+            start.EnvironmentVariables[PipelineWaitSettings.EnvironmentVariable] = PipelineWait.ReadBudget();
             start.EnvironmentVariables["LARP_LANGUAGE"] = LauncherText.RuntimeLanguage;
             start.EnvironmentVariables["MENYOO_DX12"] = useMenyoo ? "1" : "0";
             if (useMenyoo) start.EnvironmentVariables["MENYOO_DX12_DIR"] = Path.Combine(bin, "menyooStuff");
@@ -246,6 +251,7 @@ namespace LarpLauncher
                 writer.WriteLine(start.Arguments);
                 writer.WriteLine(LauncherText.Get("Cache folder ", "缓存目录 ") + cacheDirectory);
                 writer.WriteLine(LauncherText.Get("Display mode ", "窗口模式 ") + start.EnvironmentVariables["LARP_DISPLAY_MODE"]);
+                writer.WriteLine(PipelineWaitSettings.EnvironmentVariable + "=" + start.EnvironmentVariables[PipelineWaitSettings.EnvironmentVariable]);
                 DataReceivedEventHandler append = delegate(object sender, DataReceivedEventArgs args)
                 {
                     if (args.Data == null) return;
@@ -446,6 +452,7 @@ namespace LarpLauncher
         private readonly CheckBox menyoo = new CheckBox { Text = LauncherText.Get("Menyoo trainer (F7)", "Menyoo 修改器（F7）"), AutoSize = true };
         private readonly Button launch = new Button { Text = LauncherText.Get("Start game", "启动游戏"), AutoSize = true };
         private readonly Button log = new Button { Text = LauncherText.Get("Open log", "打开日志") };
+        private readonly Button advanced = new Button { Text = LauncherText.Get("Advanced settings", "高级设置") };
         private readonly Label status = new Label();
         private bool running;
 #if !AMD_RADEON
@@ -471,6 +478,10 @@ namespace LarpLauncher
             browse.Click += delegate { ChooseDirectory(); };
             launch.Click += async delegate { await LaunchGame(); };
             log.Click += delegate { OpenLog(); };
+            advanced.Click += delegate {
+                try { runtime.PipelineWait.Edit(this); }
+                catch (Exception error) { ShowError(LauncherText.Get("Could not access advanced settings", "无法读写高级设置"), error); }
+            };
 #if !AMD_RADEON
             ShowShaderHeap(null);
             setShaderHeap1.Click += async delegate { await UpdateShaderHeap(NvidiaShaderHeap.Action.Set1Gb); };
@@ -530,6 +541,7 @@ namespace LarpLauncher
             path.ReadOnly = running;
             browse.Enabled = seriesX.Enabled = seriesS.Enabled = intro.Enabled = fullscreen.Enabled = !running;
             menyoo.Enabled = !running && RuntimeInstallation.CanUseMenyoo;
+            advanced.Enabled = !running;
             launch.Enabled = !running && !String.IsNullOrWhiteSpace(path.Text);
             log.Enabled = running || File.Exists(runtime.LogPath);
 #if !AMD_RADEON

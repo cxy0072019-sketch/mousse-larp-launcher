@@ -5,10 +5,12 @@ A standalone Windows launcher for the LARP compatibility layer. Choose an NVIDIA
 ## Getting started
 
 1. Open the matching Mousse launcher. Choose your game folder containing `game_scarlett_master.exe`.
-2. Choose Series X or Series S and click **Start game**. The first public launch fetches the LARP 1.1.6 runtime and SDL from their release servers and verifies the published SHA-256 checksums. The launcher caches these files for future launches.
+2. Choose Series X or Series S and click **Start game**. The first public launch fetches the LARP runtime (v1.1.9 for NVIDIA, v1.1.8-amd for Radeon) and SDL from their release servers and verifies the published SHA-256 checksums. The launcher caches these files for future launches.
 3. The game may compile pipelines on its first run. **Start fullscreen** enables borderless fullscreen. Press **Alt + Enter** in game to toggle windowed mode.
 
 The launcher remembers the game folder and suggests a console preset based on detected dedicated VRAM. Open **F10 → Picture → Frame-rate cap** to select 30, 40 or 60 FPS. The NVIDIA build also has 1 GB, 2 GB and restore-default shader heap controls. Windows asks for administrator approval only when those controls change the driver profile.
+
+In **Advanced settings**, try **8 ms (experimental)** under Pipeline wait for shader compilation hitches in new areas. The default uses the upstream wait policy. Changes apply the next time you start the game.
 
 To use the optional [Menyoo DX12 trainer](https://github.com/joeplenty/menyoo-dx12/releases/tag/v3.1.0), tick **Menyoo trainer (F7)** and press **F7** in game. The English EXEs start with the built-in English trainer menu. The Simplified Chinese EXEs include the corresponding localization. The public launcher fetches and verifies the original Menyoo package on first use and prepares it separately from the stock runtime.
 
@@ -17,7 +19,7 @@ The public package contains the launcher binaries, source and original artwork. 
 ## Saves, logs and cache
 
 - The profile is under `LARP数据\profile` beside this launcher. Save data is in `data\7952987A`, and the launch log is in `logs\play.log`. An existing Mousse profile beside the launcher is reused.
-- The renderer cache is under `LARP Cache` in the selected game folder. NVIDIA and Radeon use separate, versioned subfolders. LARP 1.1.6 recompiles shaders and pipelines on its first run.
+- The renderer cache is under `LARP Cache` in the selected game folder. NVIDIA and Radeon use separate, versioned subfolders. Keep the existing cache. NVIDIA can reuse the 1.1.7/1.1.8 cache. AMD recompiles most graphics pipelines on the first launch after upgrading from 1.1.7-amd.
 
 ## Build from source
 
