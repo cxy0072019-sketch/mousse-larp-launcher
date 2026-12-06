@@ -1,8 +1,8 @@
 diff --git a/crates/larp-hle/src/settings.rs b/crates/larp-hle/src/settings.rs
-index bfcfc46..4886db6 100644
+index 2d3f9c3..c04e826 100644
 --- a/crates/larp-hle/src/settings.rs
 +++ b/crates/larp-hle/src/settings.rs
-@@ -337,6 +337,8 @@ fn display_choice(target: Target, text: &str) -> String {
+@@ -400,6 +400,8 @@ fn display_choice(target: Target, text: &str) -> String {
          "1 level down" => Some("menu.choice.1_level_down"),
          "2 levels down" => Some("menu.choice.2_levels_down"),
          "auto" => Some("menu.choice.auto"),
@@ -11,7 +11,7 @@ index bfcfc46..4886db6 100644
          _ => None,
      };
      key.map_or_else(|| text.to_owned(), |k| larp_core::i18n::text(k).to_owned())
-@@ -485,7 +487,15 @@ pub fn load(path: PathBuf) {
+@@ -548,7 +550,15 @@ pub fn load(path: PathBuf) {
      let text = match std::fs::read_to_string(&path) {
          Ok(text) => text,
          Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
@@ -29,7 +29,7 @@ index bfcfc46..4886db6 100644
                  Ok(()) => println!(
                      "settings       {} written with its defaults",
 diff --git a/crates/larp-hle/src/settings/menu.rs b/crates/larp-hle/src/settings/menu.rs
-index 99aedc6..c227019 100644
+index 1a0f87e..31b4a4b 100644
 --- a/crates/larp-hle/src/settings/menu.rs
 +++ b/crates/larp-hle/src/settings/menu.rs
 @@ -7,6 +7,7 @@
@@ -268,7 +268,7 @@ index 99aedc6..c227019 100644
                  );
              }
              _ => {
-@@ -833,7 +822,7 @@ fn title_row(page: usize) -> Row {
+@@ -843,7 +832,7 @@ fn title_row(page: usize) -> Row {
      let mut title = vec![span(1, larp_core::i18n::text("menu.title"), Tone::Heading)];
      let page_names = [
          larp_core::i18n::text("menu.page.picture"),
@@ -277,7 +277,7 @@ index 99aedc6..c227019 100644
          larp_core::i18n::text("menu.page.untested"),
      ];
      let tabs_width: u16 = page_names
-@@ -856,69 +845,74 @@ fn title_row(page: usize) -> Row {
+@@ -866,69 +855,74 @@ fn title_row(page: usize) -> Row {
  }
  
  fn control_row_info(item: ControlRow) -> (&'static str, String, &'static str, &'static str) {
@@ -382,7 +382,7 @@ index 99aedc6..c227019 100644
          ),
      }
  }
-@@ -934,7 +928,7 @@ fn show_controls(s: &State) {
+@@ -944,7 +938,7 @@ fn show_controls(s: &State) {
          vec![
              span(
                  1,
@@ -391,7 +391,7 @@ index 99aedc6..c227019 100644
                  Tone::Dim,
              ),
              span(WHEN_AT + 6, format!("{}/{}", at + 1, list.len()), Tone::Dim),
-@@ -952,13 +946,14 @@ fn show_controls(s: &State) {
+@@ -962,13 +956,14 @@ fn show_controls(s: &State) {
          let label_tone = if selected { Tone::Heading } else { Tone::Text };
          let mut spans = vec![span(LABEL_AT, label, label_tone)];
          let tag_tone = match tag {
@@ -410,7 +410,7 @@ index 99aedc6..c227019 100644
          } else if selected && let Some(e) = s.menu.edit {
              spans.push(span(
                  VALUE_AT,
-@@ -992,14 +987,19 @@ fn show_controls(s: &State) {
+@@ -1002,14 +997,19 @@ fn show_controls(s: &State) {
      }
  
      let effect_text = if s.menu.rebind.is_some() {
@@ -436,7 +436,7 @@ index 99aedc6..c227019 100644
              .to_owned()
      };
      let mut effect = wrap(&effect_text, (COLUMNS - 2) as usize);
-@@ -1024,13 +1024,16 @@ fn show_controls(s: &State) {
+@@ -1034,13 +1034,16 @@ fn show_controls(s: &State) {
          .menu
          .note
          .clone()
@@ -457,7 +457,7 @@ index 99aedc6..c227019 100644
              .collect::<Vec<_>>()
              .into_iter()
              .rev()
-@@ -1040,11 +1043,11 @@ fn show_controls(s: &State) {
+@@ -1050,11 +1053,11 @@ fn show_controls(s: &State) {
      rows.push(row(Band::Plain, vec![span(1, status, Tone::Later)]));
      rows.push(rule());
      let hints = if s.menu.rebind.is_some() {
@@ -472,7 +472,7 @@ index 99aedc6..c227019 100644
      };
      rows.push(row(Band::Plain, vec![span(1, hints, Tone::Dim)]));
      overlay::show(Panel {
-@@ -1210,3 +1213,65 @@ fn show_classic(s: &State) {
+@@ -1220,3 +1223,65 @@ fn show_classic(s: &State) {
          rows,
      });
  }
@@ -539,7 +539,7 @@ index 99aedc6..c227019 100644
 +    }
 +}
 diff --git a/locales/en.json b/locales/en.json
-index 977c6a5..7e3d8f3 100644
+index 769df70..45d06af 100644
 --- a/locales/en.json
 +++ b/locales/en.json
 @@ -1,7 +1,10 @@
@@ -554,7 +554,7 @@ index 977c6a5..7e3d8f3 100644
    "messages": {
      "advisor.nv_heap_fix": "[advisor] Fix once from an Administrator PowerShell: larp.exe nv-profile --mb 2048",
      "advisor.nv_heap_warn": "[advisor] NVIDIA shader heap is at default 512 MiB (can cause 0x887A0005 Device Lost crashes).",
-@@ -422,6 +425,100 @@
+@@ -425,6 +428,100 @@
      "status.taken_next_start": "Taken at the next start.",
      "status.texture_drop_inactive": "not in effect: the title's band choice is not the layer's on this build",
      "status.upscaler_missing": "{0} not there: {1}.",
@@ -657,7 +657,7 @@ index 977c6a5..7e3d8f3 100644
    }
  }
 diff --git a/locales/zh-CN.json b/locales/zh-CN.json
-index 105bdb0..3667df9 100644
+index 9f9e8ec..e805286 100644
 --- a/locales/zh-CN.json
 +++ b/locales/zh-CN.json
 @@ -1,7 +1,13 @@
@@ -675,7 +675,49 @@ index 105bdb0..3667df9 100644
    "messages": {
      "advisor.nv_heap_fix": "[advisor] 请在管理员 PowerShell 中执行一次修复：larp.exe nv-profile --mb 2048",
      "advisor.nv_heap_warn": "[advisor] NVIDIA 着色器堆仍为默认 512 MiB（可能导致 0x887A0005 设备丢失崩溃）。",
-@@ -422,6 +428,100 @@
+@@ -16,7 +22,7 @@
+     "look.default.title_name": "默认（游戏）",
+     "look.display.borderless": "全屏",
+     "look.display.windowed": "窗口",
+-    "look.fg_backend.larp": "larp（自带节奏）",
++    "look.fg_backend.larp": "LARP（内置帧调度）",
+     "look.foot.back": "返回",
+     "look.foot.new": "新菜单",
+     "look.foot.reset_all": "全部重置",
+@@ -85,16 +91,16 @@
+     "look.start.display_mode.label": "窗口模式",
+     "look.start.ds_triggers.about": "将游戏的扳机效果和扳机震动发送到 DualSense。",
+     "look.start.ds_triggers.label": "DualSense 自适应扳机",
+-    "look.start.fg_backend.about": "由谁呈现并控制 DLSS 生成帧的节奏：larp 自带的节奏控制，或 NVIDIA Streamline（帧时间更稳定）。Streamline 需要其 DLL（sl.interposer.dll 及其插件）位于 larp.exe 旁的 streamline 文件夹，或 LARP_STREAMLINE_DIR 指向的位置。下次启动时生效。",
+-    "look.start.fg_backend.label": "帧生成节奏",
++    "look.start.fg_backend.about": "选择由 LARP 或 NVIDIA Streamline 控制 DLSS 生成帧的显示时机。Streamline 需要 sl.interposer.dll 和配套插件，放在 larp.exe 旁的 streamline 文件夹或 LARP_STREAMLINE_DIR 指定的目录。下次启动生效。",
++    "look.start.fg_backend.label": "帧生成调度方式",
+     "look.start.fixed": "已由环境变量或命令行固定：此处不更改。",
+     "look.start.fixed_by": "已由 {0} 固定：不使用菜单中的选择。",
+     "look.start.graphics_preset.about": "应用可撤销的图形性能预设：超高性能缩放，并将纹理细节降低两级。不会更改分辨率、帧生成、显存预算或其他设置。按 A 应用预设或恢复之前的数值。",
+     "look.start.graphics_preset.label": "性能预设",
+     "look.start.invert_y.about": "向前移动鼠标会向下看。",
+     "look.start.invert_y.label": "反转鼠标 Y 轴",
+-    "look.start.mfg_unlocker.about": "加载多帧生成解锁器（mfg 文件夹中的 winmm.dll），用于不支持 DLSS 多帧生成的显卡。需要在 streamline 文件夹中放入 NVIDIA Streamline 的文件（sl.interposer.dll 及其插件）。",
+-    "look.start.mfg_unlocker.label": "MFG Unlocker",
++    "look.start.mfg_unlocker.about": "启用内置多帧生成解锁器。RTX 40/50 系列可用倍率取决于显卡和 DLSS 版本；RTX 20/30 系列需另备外部解锁器和 Streamline 组件。",
++    "look.start.mfg_unlocker.label": "多帧生成解锁器",
+     "look.start.perf_overlay.about": "从启动起显示性能面板；仍可用 F9 显示或隐藏。",
+     "look.start.perf_overlay.label": "启动时显示性能面板 (F9)",
+     "look.start.prompts.about": "游戏显示的按钮：按所连接的手柄（自动）、Xbox、PlayStation 或键盘按键。",
+@@ -213,9 +219,9 @@
+     "setting.exposure.label": "曝光 (EV)",
+     "setting.first_person.about": "以角色视角观看，步行和驾驶时均可（游戏自带但没有按键可开启）。也可按 F7 切换。仅限游戏版本 1.0.2.1。",
+     "setting.first_person.label": "第一人称视角",
+-    "setting.frame_generation.about": "在游戏帧之间生成 1 到 3 帧（2x 到 4x，FSR 固定生成 1 帧）。需开启 DLSS 或 FSR 超分。",
++    "setting.frame_generation.about": "在游戏渲染帧之间插入 1 至 5 帧（2× 至 6×）。FSR 和 DittoSR 每次插入 1 帧。需要先启用 DLSS、FSR 或 DittoSR 超分辨率。",
+     "setting.frame_generation.label": "帧生成",
+-    "setting.frame_generator.about": "选择生成中间帧的技术：NVIDIA DLSS 帧生成或 AMD FSR。两者可与任意超分搭配。",
++    "setting.frame_generator.about": "选择生成中间帧的方式：NVIDIA DLSS、AMD FSR、MVFG、兼容层内置方案（最高 6×），或 DittoSR（在其配置中启用 frame_gen=1）。可搭配不同的超分辨率方案。",
+     "setting.frame_generator.label": "帧生成器",
+     "setting.frame_rate.about": "游戏目标每秒帧数：决定请求的帧间隔与游戏时钟最小步长。",
+     "setting.frame_rate.label": "帧率上限",
+@@ -425,6 +431,100 @@
      "status.taken_next_start": "将在下次启动时生效。",
      "status.texture_drop_inactive": "未生效：当前版本未接管游戏的纹理分级选择",
      "status.upscaler_missing": "{0} 不可用：{1}。",

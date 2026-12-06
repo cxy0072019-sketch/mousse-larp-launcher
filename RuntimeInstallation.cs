@@ -10,6 +10,17 @@ using System.Threading;
 
 namespace LarpLauncher
 {
+    internal static class WindowsFilePath
+    {
+        // Use the extended form only for disk I/O, after resolving and checking archive paths.
+        public static string ForIO(string path)
+        {
+            string full = Path.GetFullPath(path);
+            if (full.StartsWith(@"\\?\", StringComparison.Ordinal)) return full;
+            return full.StartsWith(@"\\", StringComparison.Ordinal)
+                ? @"\\?\UNC\" + full.Substring(2) : @"\\?\" + full;
+        }
+    }
     internal sealed class RuntimeInstallation
     {
         private const string RuntimeResource = "Mousse.LarpRuntime.zip";
@@ -27,9 +38,9 @@ namespace LarpLauncher
         private const string ArchiveName = "larp-v1.1.8-windows-amd-FULL.zip";
         private const string ArchiveHash = "3b400bfd89cad0429574000f61e60307c3d0a04f92e4f56a51d05fbbfc94b571";
 #else
-        private const string Tag = "v1.1.9";
-        private const string ArchiveName = "larp-v1.1.9-windows-nvidia-FULL.zip";
-        private const string ArchiveHash = "ac27d77cfd84b78681371d32bf3314d9473f81fc3f9f05298253702bb014de4c";
+        private const string Tag = "v1.1.11";
+        private const string ArchiveName = "larp-v1.1.11-windows-nvidia-FULL.zip";
+        private const string ArchiveHash = "f17d5e59c9c5f46b2fe37daa29f7a0d4497e6aba1f246c0dc6334a668c217cfb";
 #endif
         public readonly string StateRoot;
         private readonly string runtimeRoot;
@@ -112,14 +123,15 @@ namespace LarpLauncher
 
         private void PrepareMenyoo(string target)
         {
-            string stage = target + ".tmp-" + Guid.NewGuid().ToString("N").Substring(0, 8);
+            string stage = Path.Combine(Path.GetDirectoryName(target), ".mod-") + Guid.NewGuid().ToString("N").Substring(0, 8);
             string download = stage + ".zip";
             Directory.CreateDirectory(stage);
             try
             {
-                foreach (string source in Directory.EnumerateFiles(runtimeRoot, "*", SearchOption.AllDirectories))
+                string sourceRoot = WindowsFilePath.ForIO(runtimeRoot);
+                foreach (string source in Directory.EnumerateFiles(sourceRoot, "*", SearchOption.AllDirectories))
                 {
-                    string dest = Path.Combine(stage, source.Substring(runtimeRoot.Length + 1));
+                    string dest = WindowsFilePath.ForIO(Path.Combine(stage, source.Substring(sourceRoot.Length + 1)));
                     Directory.CreateDirectory(Path.GetDirectoryName(dest));
                     File.Copy(source, dest);
                 }
@@ -172,13 +184,13 @@ namespace LarpLauncher
             finally
             {
                 if (File.Exists(download)) File.Delete(download);
-                if (Directory.Exists(stage)) Directory.Delete(stage, true);
+                if (Directory.Exists(stage)) Directory.Delete(WindowsFilePath.ForIO(stage), true);
             }
         }
 
         private void Prepare()
         {
-            string stage = runtimeRoot + ".stage-" + Guid.NewGuid().ToString("N");
+            string stage = Path.Combine(Path.GetDirectoryName(runtimeRoot), ".stage-") + Guid.NewGuid().ToString("N");
             string download = stage + ".zip";
             Directory.CreateDirectory(stage);
             try
@@ -208,7 +220,7 @@ namespace LarpLauncher
             finally
             {
                 if (File.Exists(download)) File.Delete(download);
-                if (Directory.Exists(stage)) Directory.Delete(stage, true);
+                if (Directory.Exists(stage)) Directory.Delete(WindowsFilePath.ForIO(stage), true);
             }
         }
 
@@ -280,6 +292,7 @@ namespace LarpLauncher
 
         private static void WriteEntry(ZipArchiveEntry entry, string target)
         {
+            target = WindowsFilePath.ForIO(target);
             Directory.CreateDirectory(Path.GetDirectoryName(target));
             using (var input = entry.Open())
             using (var output = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None))

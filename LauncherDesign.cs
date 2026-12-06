@@ -18,7 +18,7 @@ namespace LarpLauncher
 
         private void BuildLayout()
         {
-            Text = LauncherText.Get("Mousse LARP Launcher ", "Mousse LARP 启动器 ") + LauncherBuild.Version + " | " + LauncherBuild.Gpu;
+            Text = "LARP " + LauncherBuild.Version + " · " + LauncherBuild.Gpu + " · " + LauncherBuild.FrontendRevision + LauncherText.Get(" · Mousse", " · Mousse汉化");
             Font = new Font(LauncherText.FontFamily, 10F);
             AutoScaleDimensions = new SizeF(96F, 96F);
             AutoScaleMode = AutoScaleMode.Dpi;

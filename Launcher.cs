@@ -19,21 +19,25 @@ using System.Xml;
 [assembly: AssemblyFileVersion(LarpLauncher.LauncherBuild.Revision)]
 [assembly: AssemblyInformationalVersion(LarpLauncher.LauncherBuild.Revision)]
 
+[assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
+
 namespace LarpLauncher
 {
     internal static class LauncherBuild
     {
 #if AMD_RADEON
-        public const string Version = "1.1.8";
         public const string Gpu = "AMD Radeon";
         public const uint VendorId = 0x1002;
         public const string CacheDirectory = "v1.1.7-radeon";
+        public const string PortableCacheDirectory = "cache-v1.1.7-amd";
 #else
-        public const string Version = "1.1.9";
         public const string Gpu = "NVIDIA";
         public const uint VendorId = 0x10de;
         public const string CacheDirectory = "v1.1.7-nvidia";
+        public const string PortableCacheDirectory = "cache-v1.1.7-nvidia";
 #endif
+        public const string Version = "1.1.11";
+        public const string FrontendRevision = "r2.19";
         public const string Revision = Version + ".0";
     }
 
@@ -194,11 +198,23 @@ namespace LarpLauncher
             foreach (DictionaryEntry pair in start.EnvironmentVariables)
             {
                 string name = (string)pair.Key;
+#if !AMD_RADEON
+                // Preserve explicit upstream overrides for the new NVIDIA runtime options.
+                if (string.Equals(name, "LARP_KEEP_DRAWN_PIPELINES", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(name, "LARP_STREAMLINE_DIR", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(name, "LARP_KEEP_GAME_TAA", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(name, "LARP_MOUSE_CAMERA", StringComparison.OrdinalIgnoreCase))
+                    continue;
+#endif
                 if (name.StartsWith("LARP_", StringComparison.OrdinalIgnoreCase) ||
                     name.StartsWith("MENYOO_DX12", StringComparison.OrdinalIgnoreCase)) inherited.Add(name);
             }
             foreach (string name in inherited) start.EnvironmentVariables.Remove(name);
             string cacheDirectory = Path.Combine(gameDirectory, "LARP Cache", LauncherBuild.CacheDirectory);
+            string portableCache = Path.Combine(gameDirectory, "LARP缓存", LauncherBuild.PortableCacheDirectory);
+            if (!Directory.Exists(Path.Combine(cacheDirectory, "pipelines")) &&
+                Directory.Exists(Path.Combine(portableCache, "pipelines")))
+                cacheDirectory = portableCache;
             start.EnvironmentVariables["LARP_GAME_DIR"] = gameDirectory;
             start.EnvironmentVariables["LARP_CACHE_DIR"] = cacheDirectory;
             start.EnvironmentVariables["LARP_DATA_DIR"] = Path.Combine(root, "data");
@@ -207,6 +223,9 @@ namespace LarpLauncher
             start.EnvironmentVariables["TMP"] = start.EnvironmentVariables["TEMP"];
             start.EnvironmentVariables["LARP_INITIAL_FRAME_RATE"] = frameRate;
             start.EnvironmentVariables[PipelineWaitSettings.EnvironmentVariable] = PipelineWait.ReadBudget();
+#if !AMD_RADEON
+            PipelineWait.Apply(start);
+#endif
             start.EnvironmentVariables["LARP_LANGUAGE"] = LauncherText.RuntimeLanguage;
             start.EnvironmentVariables["MENYOO_DX12"] = useMenyoo ? "1" : "0";
             if (useMenyoo) start.EnvironmentVariables["MENYOO_DX12_DIR"] = Path.Combine(bin, "menyooStuff");
@@ -705,6 +724,8 @@ namespace LarpLauncher
         [STAThread]
         private static void Main(string[] args)
         {
+            AppContext.SetSwitch("Switch.System.IO.UseLegacyPathHandling", false);
+            AppContext.SetSwitch("Switch.System.IO.BlockLongPaths", false);
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             try
